@@ -1,0 +1,51 @@
+# Virtual environment
+.venv/
+venv/
+env/
+ENV/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+
+# Environment / secrets
+.env
+*.env.local
+
+# Model cache (can be multi-GB)
+~/.cache/huggingface/
+.cache/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor
+.cursor/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# Test artifacts
+test_*.mp4
+test_*.jpg
+test_*.png
+
+# Audio temp files
+/tmp/*.mp3
+/tmp/*.wav

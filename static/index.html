@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HouseBot</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div id="browser-warn" style="display:none;background:#7f1d1d;color:#fca5a5;padding:8px 16px;font-size:13px;text-align:center;font-family:monospace;">
+    Voice input requires Chrome or a Chromium-based browser. Open this page in Chrome for full functionality.
+  </div>
+  <div id="app">
+
+    <header>
+      <div class="logo">HouseBot</div>
+      <div class="status-bar">
+        <span class="status-dot" id="cam-dot"></span>
+        <span id="cam-label">Camera</span>
+        <span class="sep">|</span>
+        <span class="status-dot" id="vlm-dot"></span>
+        <span id="vlm-label">VLM</span>
+        <span class="sep">|</span>
+        <span id="model-label" class="model-name">--</span>
+      </div>
+    </header>
+
+    <main>
+      <!-- LEFT panel -->
+      <section class="panel panel-left">
+
+        <!-- Video -->
+        <div class="video-outer">
+          <div class="video-wrapper" id="video-wrapper">
+            <img id="video-feed" src="/stream" alt="Camera feed" />
+            <div id="no-feed" class="no-feed-overlay hidden">
+              <div class="no-feed-inner">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none">
+                  <rect x="2" y="5" width="20" height="14" rx="2" stroke="#4a5568" stroke-width="1.5"/>
+                  <circle cx="12" cy="12" r="3" stroke="#4a5568" stroke-width="1.5"/>
+                  <line x1="2" y1="2" x2="22" y2="22" stroke="#e53e3e" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+                <span>No Signal</span>
+              </div>
+            </div>
+            <div class="video-hud">
+              <div class="hud-left">
+                <span class="hud-badge" id="hud-status">LIVE</span>
+              </div>
+              <div class="hud-right">
+                <button class="hud-btn" id="btn-snapshot" title="Save snapshot">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <circle cx="12" cy="13" r="4" stroke="currentColor" stroke-width="1.8"/>
+                  </svg>
+                </button>
+                <button class="hud-btn" id="btn-expand-feed" title="Fullscreen">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="analyze-bar">
+            <span id="transcription-display" class="transcription-display">
+              <span class="placeholder-text">Listening for voice...</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Waveform -->
+        <div class="card waveform-card" id="waveform-card">
+          <div class="waveform-header">
+            <div class="waveform-state-wrap">
+              <span class="waveform-dot" id="waveform-dot"></span>
+              <span id="waveform-label">Idle</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button id="btn-mic-toggle" class="btn-icon" title="Toggle microphone">
+                <svg id="mic-icon" width="14" height="14" viewBox="0 0 24 24" fill="none">
+                  <rect x="9" y="2" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="M5 10a7 7 0 0 0 14 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  <line x1="12" y1="17" x2="12" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  <line x1="8" y1="21" x2="16" y2="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <button class="btn-icon" id="btn-expand-wave" title="Fullscreen waveform">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                  <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <canvas id="waveform-canvas" class="waveform-canvas"></canvas>
+          <div class="waveform-device-row">
+            <label for="audio-input">Mic</label>
+            <select id="audio-input"></select>
+            <label for="audio-output" style="margin-left:8px;">Speaker</label>
+            <select id="audio-output"></select>
+          </div>
+        </div>
+
+        <!-- Camera source -->
+        <div class="card">
+          <div class="card-title">Camera Source</div>
+          <div class="row">
+            <label for="cam-select">Device</label>
+            <select id="cam-select"><option value="">-- detecting... --</option></select>
+            <button id="btn-connect-cam" class="btn btn-secondary btn-sm">Use</button>
+          </div>
+          <div class="divider-row"><span class="divider-label">or enter IP / RTSP</span></div>
+          <div class="row">
+            <input id="cam-url" type="text" placeholder="rtsp://admin:pass@192.168.1.x:554/cam/realmonitor?..." />
+          </div>
+          <div class="row mt-8">
+            <input id="cam-rtsp-name" type="text" placeholder="Nickname (optional)" style="max-width:130px" />
+            <button id="btn-connect-rtsp" class="btn btn-secondary btn-sm">Connect</button>
+            <span id="cam-connect-status" class="hint"></span>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- RIGHT panel -->
+      <section class="panel panel-right">
+
+        <!-- AI Response -->
+        <div class="card flex-col response-card">
+          <div class="card-title">
+            AI Response
+            <div style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+              <span id="elapsed-badge" class="badge hidden"></span>
+              <button id="btn-infer" class="btn btn-primary btn-sm" disabled style="padding:3px 10px;font-size:11px;">Analyze</button>
+              <button id="btn-clear-response" class="btn-tiny">Clear</button>
+            </div>
+          </div>
+          <div id="response-area" class="response-area">
+            <span class="placeholder-text">Say something or click Analyze...</span>
+          </div>
+        </div>
+
+        <!-- Auto analysis -->
+        <div class="card">
+          <div class="card-title">
+            Auto Analysis
+            <span id="auto-running-badge" class="badge hidden" style="color:var(--green);border-color:var(--green)">running</span>
+          </div>
+          <div class="row">
+            <label for="auto-interval">Every</label>
+            <input id="auto-interval" type="number" min="0" step="1" value="5" style="width:64px" />
+            <span class="hint">seconds (0 = off)</span>
+          </div>
+          <button id="btn-set-interval" class="btn btn-secondary btn-sm mt-8">Apply</button>
+        </div>
+
+        <!-- Model -->
+        <div class="card">
+          <div class="card-title">Model</div>
+          <div class="row">
+            <input id="model-input" type="text" placeholder="mlx-community/model-name or huihui-ai/..." />
+            <button id="btn-load-model" class="btn btn-secondary btn-sm">Load</button>
+          </div>
+          <div class="model-presets mt-8">
+            <span class="preset-label">Quick load:</span>
+            <button class="btn-preset" data-model="huihui-ai/Qwen2.5-VL-7B-Instruct-abliterated">Qwen2.5 Abliterated</button>
+            <button class="btn-preset" data-model="mlx-community/Qwen2.5-VL-7B-Instruct-4bit">Qwen2.5-VL 7B</button>
+            <button class="btn-preset" data-model="mlx-community/moondream2">Moondream2</button>
+          </div>
+          <div id="model-load-status" class="model-status hidden"></div>
+        </div>
+
+        <!-- Logs terminal -->
+        <div class="card logs-card" id="logs-card">
+          <div class="card-title">
+            Logs
+            <div style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+              <button id="btn-clear-logs" class="btn-tiny">Clear</button>
+              <button class="btn-icon" id="btn-expand-logs" title="Fullscreen logs">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                  <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div id="logs-area" class="logs-area"></div>
+        </div>
+
+      </section>
+    </main>
+
+    <!-- Fullscreen: video feed -->
+    <div id="fs-feed-overlay" class="fs-overlay hidden">
+      <div class="fs-header">
+        <span class="fs-title">Live Feed</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="hud-badge" id="fs-status">LIVE</span>
+          <button id="btn-close-fs-feed" class="btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="fs-body"><img id="video-feed-fs" src="" alt="Fullscreen feed" /></div>
+      <div class="fs-footer">
+        <input id="fs-prompt" type="text" placeholder="Prompt... (Enter to analyze)" />
+        <button id="btn-fs-analyze" class="btn btn-primary btn-sm" disabled>Analyze</button>
+      </div>
+    </div>
+
+    <!-- Fullscreen: waveform -->
+    <div id="fs-wave-overlay" class="fs-overlay hidden">
+      <div class="fs-header">
+        <span class="fs-title">Audio / Waveform</span>
+        <button id="btn-close-fs-wave" class="btn-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="fs-wave-body">
+        <canvas id="waveform-canvas-fs" class="waveform-canvas-fs"></canvas>
+        <div class="fs-wave-state">
+          <span class="waveform-dot" id="waveform-dot-fs"></span>
+          <span id="waveform-label-fs">Idle</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fullscreen: logs -->
+    <div id="fs-logs-overlay" class="fs-overlay hidden">
+      <div class="fs-header">
+        <span class="fs-title">Logs</span>
+        <div style="display:flex;gap:8px;">
+          <button id="btn-clear-logs-fs" class="btn-tiny" style="color:var(--text);">Clear</button>
+          <button id="btn-close-fs-logs" class="btn-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="logs-area-fs" class="logs-area-fs"></div>
+    </div>
+
+    <!-- Mic permission prompt (one-time) -->
+    <div id="mic-gate" class="mic-gate hidden">
+      <div class="mic-gate-box">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+          <rect x="9" y="2" width="6" height="12" rx="3" stroke="#4f8ef7" stroke-width="1.8"/>
+          <path d="M5 10a7 7 0 0 0 14 0" stroke="#4f8ef7" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="12" y1="17" x2="12" y2="21" stroke="#4f8ef7" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <p>Click to enable microphone and start listening</p>
+        <button id="btn-enable-mic" class="btn btn-primary">Enable Mic</button>
+      </div>
+    </div>
+
+    <div id="snapshot-toast" class="toast hidden">Snapshot saved</div>
+    <div id="speech-toast" class="toast hidden" style="background:var(--accent)"></div>
+
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
