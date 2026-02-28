@@ -445,8 +445,12 @@
       else {
         showResponse(msg.text);
         if (msg.elapsed_ms) { elapsedBadge.textContent = msg.elapsed_ms + " ms"; elapsedBadge.classList.remove("hidden"); }
+        appendResponse(msg);
       }
     }
+    if (msg.type === "scene_desc") appendSceneDesc(msg);
+    if (msg.type === "scene_status") appendSceneStatus(msg);
+    if (msg.type === "voice_input") appendVoiceInput(msg);
     if (msg.type === "tts_start") {
       if (msg.text) lastSpokenText = msg.text; // capture for echo detection
       ttsActive = true;
@@ -515,25 +519,81 @@
   // Logs
   // ============================================================
   const MAX_LOG = 300;
-  let logLines = [];
 
-  function appendLog(msg) {
-    const ts = new Date(msg.ts * 1000).toLocaleTimeString("en", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    const entry = { ts, level: msg.level, text: msg.msg };
-    logLines.push(entry);
-    if (logLines.length > MAX_LOG) logLines.shift();
+  function _appendLogLine(html) {
     [logsArea, logsAreaFs].forEach((area) => {
       if (!area) return;
-      const line = document.createElement("span");
+      const line = document.createElement("div");
       line.className = "log-line";
-      line.innerHTML = `<span class="log-ts">${ts}</span><span class="log-level-${msg.level}">[${msg.level.toUpperCase()}]</span> <span class="log-msg">${escHtml(msg.msg)}</span>`;
+      line.innerHTML = html;
       area.appendChild(line);
       area.scrollTop = area.scrollHeight;
       while (area.children.length > MAX_LOG) area.removeChild(area.firstChild);
     });
   }
 
-  function clearLogs() { logLines = []; [logsArea, logsAreaFs].forEach((a) => { if (a) a.innerHTML = ""; }); }
+  function _ts(unixSec) {
+    return new Date((unixSec || Date.now() / 1000) * 1000)
+      .toLocaleTimeString("en", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function appendLog(msg) {
+    const ts = _ts(msg.ts);
+    _appendLogLine(
+      `<span class="log-ts">${ts}</span>` +
+      `<span class="log-level-${msg.level}">[${msg.level.toUpperCase()}]</span> ` +
+      `<span class="log-msg">${escHtml(msg.msg)}</span>`
+    );
+  }
+
+  function appendSceneDesc(msg) {
+    _appendLogLine(
+      `<span class="log-ts">${_ts(msg.ts)}</span>` +
+      `<span class="log-tag log-tag-scene">SCENE</span> ` +
+      `<span class="log-scene">${escHtml(msg.text)}</span>`
+    );
+  }
+
+  function appendSceneStatus(msg) {
+    const ts = _ts(msg.ts);
+    if (msg.status === "unchanged") {
+      _appendLogLine(
+        `<span class="log-ts">${ts}</span>` +
+        `<span class="log-tag log-tag-silent">SILENT</span> ` +
+        `<span class="log-silent">No change (${msg.overlap}% match)</span>`
+      );
+    } else if (msg.status === "changed") {
+      _appendLogLine(
+        `<span class="log-ts">${ts}</span>` +
+        `<span class="log-tag log-tag-changed">CHANGE</span> ` +
+        `<span class="log-changed">Scene changed (${msg.overlap}% overlap)</span>`
+      );
+    } else if (msg.status === "no_person") {
+      _appendLogLine(
+        `<span class="log-ts">${ts}</span>` +
+        `<span class="log-tag log-tag-silent">EMPTY</span> ` +
+        `<span class="log-silent">No person detected</span>`
+      );
+    }
+  }
+
+  function appendVoiceInput(msg) {
+    _appendLogLine(
+      `<span class="log-ts">${_ts(msg.ts)}</span>` +
+      `<span class="log-tag log-tag-user">YOU</span> ` +
+      `<span class="log-user">${escHtml(msg.text)}</span>`
+    );
+  }
+
+  function appendResponse(msg) {
+    _appendLogLine(
+      `<span class="log-ts">${_ts(msg.ts)}</span>` +
+      `<span class="log-tag log-tag-response">BOT</span> ` +
+      `<span class="log-response">${escHtml(msg.text)}</span>`
+    );
+  }
+
+  function clearLogs() { [logsArea, logsAreaFs].forEach((a) => { if (a) a.innerHTML = ""; }); }
 
   function escHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 

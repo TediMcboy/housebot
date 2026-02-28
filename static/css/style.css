@@ -176,14 +176,28 @@ main { display: flex; flex: 1; overflow: hidden; }
   padding: 14px 18px;
 }
 
-.log-line { display: block; padding: 1px 0; border-bottom: 1px solid rgba(255,255,255,0.02); }
+.log-line { display: block; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.02); }
 .log-line:last-child { border-bottom: none; }
-.log-ts { color: #3a4a6a; margin-right: 6px; user-select: none; }
+.log-ts { color: #3a4a6a; margin-right: 6px; user-select: none; font-size: 0.78em; }
 .log-level-info { color: #4a7aaa; }
 .log-level-warning { color: var(--yellow); }
 .log-level-error { color: var(--red); }
 .log-level-debug { color: #3a4a6a; }
 .log-msg { color: #8090b0; }
+
+/* Structured event log tags */
+.log-tag { display: inline-block; font-size: 0.7em; font-weight: 700; padding: 0 5px; border-radius: 3px; margin-right: 6px; vertical-align: middle; letter-spacing: 0.05em; user-select: none; }
+.log-tag-scene   { background: #1a2a4a; color: #5a8acc; }
+.log-tag-user    { background: #1a3a2a; color: #4acc8a; }
+.log-tag-response{ background: #3a1a1a; color: #ee6655; }
+.log-tag-changed { background: #1a3a1a; color: #44bb44; }
+.log-tag-silent  { background: #1a1a1a; color: #444; }
+
+.log-scene    { color: #6a8aaa; }
+.log-user     { color: #5dcc99; font-style: italic; }
+.log-response { color: #ee7766; font-weight: 500; }
+.log-changed  { color: #44aa44; }
+.log-silent   { color: #3a3a4a; }
 
 /* ---------- Inputs ---------- */
 input[type="text"], input[type="number"], textarea, select {

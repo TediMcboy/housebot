@@ -102,9 +102,10 @@ _last_spoken_text: str = ""
 _last_spoken_ts: float = 0.0
 _last_scene_desc: str = ""
 _last_scene_fact: str = ""
-_scene_history: list = []   # rolling factual snapshots for motion detection
-_recent_quips: list = []    # last 4 spoken responses — injected to prevent repetition
-_angle_idx: int = 0         # cycles through insult angles to force variety
+_scene_history: list = []       # rolling factual snapshots for motion detection
+_recent_quips: list = []        # last 5 spoken responses — injected to prevent repetition
+_angle_idx: int = 0             # cycles through insult angles
+_recent_angle_idxs: list = []   # last N angle indices used — prevents reusing same angle too soon
 
 # Rotating insult angles — each forces a completely different observation style
 _INSULT_ANGLES = [
@@ -142,44 +143,58 @@ def _word_overlap(a: str, b: str) -> float:
 
 def _build_react_prompt(desc: str, user_speech: str = "") -> str:
     """
-    Pure reaction prompt — no scene-tag format, no description request.
-    Uses a rotating insult angle + word blacklist to guarantee variety.
+    Pure reaction prompt. Rotating angle with cooldown so the same angle
+    can't fire within the last 6 cycles. Full sentence injection to
+    prevent repetition. Multi-frame sequence for action inference.
     """
-    global _angle_idx
-    angle = _INSULT_ANGLES[_angle_idx % len(_INSULT_ANGLES)]
+    global _angle_idx, _recent_angle_idxs
+    n = len(_INSULT_ANGLES)
+    # Advance until we find an angle not recently used (up to n attempts)
+    for _ in range(n):
+        candidate = _angle_idx % n
+        if candidate not in _recent_angle_idxs:
+            break
+        _angle_idx += 1
+    current_idx = _angle_idx % n
+    angle = _INSULT_ANGLES[current_idx]
     _angle_idx += 1
+    _recent_angle_idxs.append(current_idx)
+    if len(_recent_angle_idxs) > 6:
+        _recent_angle_idxs.pop(0)
 
+    # Multi-frame sequence context — helps model infer ongoing actions
     motion_ctx = ""
     if len(_scene_history) >= 2:
+        seq = " → ".join(_scene_history[-4:])
         motion_ctx = (
-            "Recent motion (oldest→newest): " + " → ".join(_scene_history[-3:]) + ". "
-            "If this shows nodding, shaking head, waving, or movement — call it out by name. "
+            f"Observation sequence (oldest→newest): {seq}. "
+            "Use this to identify what action is in progress across frames "
+            "(e.g. leaning down, walking away, picking something up, cleaning). "
+            "React to the ACTION, not just the last snapshot. "
         )
 
-    # Inject recent responses so the model can see what NOT to sound like.
-    # Showing full sentences is far more effective than banning individual words.
+    # Inject full recent sentences so the model avoids the entire style/structure
     avoid = ""
     if _recent_quips:
-        examples = " | ".join(f'"{q}"' for q in _recent_quips[-4:])
-        avoid = f"Your recent responses (do NOT repeat this style, phrasing, or structure): {examples}. Be completely different. "
+        examples = " | ".join(f'"{q}"' for q in _recent_quips[-5:])
+        avoid = f"Do NOT sound like any of these recent responses: {examples}. Completely different angle, vocabulary, structure. "
 
     if user_speech:
         action = (
-            f'Scene: "{desc}". They said: "{user_speech}". '
+            f'Latest scene: "{desc}". They just said: "{user_speech}". '
             f"{angle} "
-            "ONE sentence directly to them using 'you'. React to both what they said AND what you see. "
+            "ONE sentence to them using 'you'. React to what they said AND what you see. "
         )
     else:
         action = (
-            f'Scene: "{desc}". '
+            f'Latest scene: "{desc}". '
             f"{angle} "
-            "ONE sentence directly to them. Specific to a detail you actually see — not generic. "
-            "Middle finger = say 'middle finger'. Name all gestures explicitly. "
+            "ONE sentence directly to them. Pick the most specific/interesting detail — not generic. "
+            "Name gestures explicitly (middle finger, not 'gesture'). "
         )
 
     return (
-        f"{motion_ctx}{avoid}"
-        f"{action}"
+        f"{motion_ctx}{avoid}{action}"
         "Sound like a real person. No filler openers. Profanity where it fits naturally."
     )
 
@@ -187,12 +202,12 @@ def _build_react_prompt(desc: str, user_speech: str = "") -> str:
 def _update_scene(desc: str, quip: str) -> None:
     global _last_scene_desc, _last_scene_fact, _scene_history, _recent_quips
     _scene_history.append(desc)
-    if len(_scene_history) > 4:
+    if len(_scene_history) > 5:
         _scene_history.pop(0)
     _last_scene_fact = desc
     _last_scene_desc = quip
     _recent_quips.append(quip)
-    if len(_recent_quips) > 4:
+    if len(_recent_quips) > 5:
         _recent_quips.pop(0)
 
 
@@ -236,16 +251,23 @@ async def _run_auto_infer():
         if d.get("error") or not desc:
             return False
 
+        # Broadcast scene description so the log panel can show it
+        await broadcast({"type": "scene_desc", "text": desc, "ts": time.time()})
+
         if any(s in desc.lower() for s in _NO_PERSON_SIGNALS):
             _last_scene_fact = ""
             _scene_history.clear()
+            await broadcast({"type": "scene_status", "status": "no_person", "ts": time.time()})
             return False  # nobody visible — stay silent
 
         # Change gate — skip reaction if scene is same as last cycle
         similarity = _word_overlap(desc, _last_scene_fact)
         if _last_scene_fact and similarity >= 0.72:
             logger.info("Scene unchanged (%.0f%% overlap) — staying silent", similarity * 100)
+            await broadcast({"type": "scene_status", "status": "unchanged", "overlap": round(similarity * 100), "ts": time.time()})
             return False
+
+        await broadcast({"type": "scene_status", "status": "changed", "overlap": round(similarity * 100), "ts": time.time()})
 
         # Pass 2 — reaction (only runs when something actually changed)
         r = await vlm.infer(image, _build_react_prompt(desc), _system_prompt, 60, temperature=0.9)
@@ -564,6 +586,10 @@ async def _handle_ws_message(ws: WebSocket, msg: dict):
         user_speech = msg.get("prompt", "").strip()
         sys_p = msg.get("system_prompt", _system_prompt)
         max_tok = msg.get("max_tokens", config.VLM_MAX_TOKENS)
+
+        # Echo voice input to the log panel before processing
+        if user_speech:
+            await broadcast({"type": "voice_input", "text": user_speech, "ts": time.time()})
 
         # Voice always responds — use last known scene fact as context
         prompt = _build_react_prompt(_last_scene_fact or "unknown", user_speech)
